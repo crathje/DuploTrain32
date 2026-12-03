@@ -1,0 +1,44 @@
+name: PlatformIO CI
+
+on: [push, pull_request]
+
+jobs:
+  test-duplo-pio:
+
+    runs-on: ubuntu-latest
+
+    steps: 
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Declare some variables
+      id: metadata
+      shell: bash
+      run: |
+        echo "git_sha_short=${GITHUB_SHA::8}" >> "$GITHUB_ENV"
+        echo "git_branch=$(echo ${GITHUB_REF#refs/heads/})" >> "$GITHUB_ENV"
+        echo "git_commit_time=$(git show -s --date=iso --format=%ci ${GITHUB_SHA})" >> "$GITHUB_ENV"
+        commit_time=$(git show -s --format=%cI "$GITHUB_SHA")
+        artifact_timestamp=$(date -u -d "$commit_time" +'%Y%m%dT%H%M%SZ')
+        echo "artifact_timestamp=$artifact_timestamp" >> "$GITHUB_OUTPUT"
+    - name: Cache PlatformIO
+      uses: actions/cache@v6
+      with:
+        path: ~/.platformio
+        key: ${{ runner.os }}-platformio-${{ hashFiles('platformio.ini') }}
+        restore-keys: |
+          ${{ runner.os }}-platformio-
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+    - name: Install PlatformIO
+      run: |
+        python -m pip install --upgrade platformio
+    - name: Run PlatformIO
+      run: pio run -e esp32-c3-devkitm-1 -e esp32doit-devkit-v1
+    - name: Store builds
+      uses: actions/upload-artifact@v7
+      with:
+        name: build-${{ steps.metadata.outputs.artifact_timestamp }}
+        path: .pio/build/*/firmware.bin
+        if-no-files-found: error
